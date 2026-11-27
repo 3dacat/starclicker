@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Звёздная Кузница — кликер</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body {
+    font-family:'Segoe UI', system-ui, sans-serif;
+    background:#070417; color:#e8e4f5; overflow-x:hidden;
+    user-select:none;
+  }
+
+  /* ── Фон: космос ── */
+  #nebula {
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse 60% 50% at 15% 20%, rgba(124,77,255,.22), transparent 70%),
+      radial-gradient(ellipse 50% 40% at 85% 70%, rgba(0,180,255,.14), transparent 70%),
+      radial-gradient(ellipse 40% 35% at 50% 100%, rgba(255,140,80,.10), transparent 70%);
+    animation: nebulaDrift 30s ease-in-out infinite alternate;
+  }
+  @keyframes nebulaDrift { from { transform:scale(1);} to { transform:scale(1.12) translateX(-2%);} }
+
+  #starfield { position:fixed; inset:0; z-index:0; pointer-events:none; }
+  .sf-dot { position:absolute; background:#fff; border-radius:50%; animation:twinkle 4s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100%{opacity:.15;} 50%{opacity:.9;} }
+
+  /* ── Каркас ── */
+  #app { position:relative; z-index:1; max-width:1180px; margin:0 auto; padding:18px 16px 60px; }
+
+  header {
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;
+    margin-bottom:14px;
+  }
+  .logo { font-size:22px; font-weight:700; letter-spacing:.06em;
+    background:linear-gradient(90deg,#ffd76a,#ff9d6a,#a78bfa);
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .logo span { color:#fff; -webkit-text-fill-color:#fff; font-weight:400; font-size:12px; display:block; letter-spacing:.3em; opacity:.6; }
+  #soundBtn { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); color:#cfc9e8;
+    padding:7px 14px; border-radius:10px; cursor:pointer; font-size:12px; transition:.2s; }
+  #soundBtn:hover { background:rgba(255,255,255,.12); }
+
+  main { display:grid; grid-template-columns:minmax(320px,5fr) minmax(380px,7fr); gap:16px; }
+  @media (max-width:900px){ main { grid-template-columns:1fr; } }
+
+  .panel { background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.09);
+    border-radius:18px; backdrop-filter:blur(10px); padding:20px; }
+
+  /* ── Панель клика ── */
+  #bank { font-size:44px; font-weight:800; color:#ffd76a; line-height:1.1; text-align:center;
+    text-shadow:0 0 30px rgba(255,215,106,.35); }
+  #bankSub { text-align:center; color:#a89fc9; font-size:13px; margin-top:6px; }
+  #bankSub b { color:#e8e4f5; }
+
+  #orbWrap { display:flex; justify-content:center; padding:26px 0 8px; position:relative; }
+  #orb {
+    width:210px; height:210px; border-radius:50%; cursor:pointer; position:relative;
+    background:radial-gradient(circle at 35% 30%, #fff7d6 0%, #ffd76a 28%, #ff9d6a 55%, #b0547f 80%, #4a2a6f 100%);
+    box-shadow:0 0 60px rgba(255,190,90,.45), 0 0 120px rgba(160,90,255,.25),
+      inset 0 0 40px rgba(255,255,255,.25);
+    transition:transform .1s; display:flex; align-items:center; justify-content:center;
+  }
+  #orb:active { transform:scale(.94); }
+  #orb::before, #orb::after {
+    content:''; position:absolute; inset:-14px; border-radius:50%;
+    border:1.5px solid rgba(255,215,106,.35); animation:ring 3s ease-out infinite;
+  }
+  #orb::after { animation-delay:1.5s; }
+  @keyframes ring { 0%{transform:scale(.9); opacity:.8;} 100%{transform:scale(1.45); opacity:0;} }
+  #orbSymbol { font-size:64px; color:rgba(255,255,255,.85); text-shadow:0 2px 12px rgba(120,60,20,.5);
+    animation:orbPulse 4s ease-in-out infinite; pointer-events:none; }
+  @keyframes orbPulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.08);} }
+
+  #combo { text-align:center; height:22px; font-size:12px; color:#ff9d6a; font-weight:600;
+    letter-spacing:.05em; margin-top:2px; }
+
+  .float-num { position:fixed; z-index:50; color:#ffd76a; font-weight:700; font-size:18px;
+    pointer-events:none; text-shadow:0 0 10px rgba(255,200,80,.6); }
+
+  /* ── Магазин ── */
+  #tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .tab { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); color:#a89fc9;
+    padding:8px 16px; border-radius:10px; cursor:pointer; font-size:13px; transition:.2s; }
+  .tab.on { background:rgba(255,215,106,.14); border-color:rgba(255,215,106,.5); color:#ffd76a; }
+
+  #buyModes { display:flex; gap:6px; margin-bottom:12px; align-items:center; }
+  #buyModes span { font-size:11px; color:#8a80ad; margin-right:4px; }
+  .bm { background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); color:#cfc9e8;
+    padding:4px 12px; border-radius:8px; cursor:pointer; font-size:12px; }
+  .bm.on { background:rgba(167,139,250,.25); border-color:#a78bfa; color:#cfc0ff; }
+
+  .row { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px;
+    background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07);
+    margin-bottom:8px; cursor:pointer; transition:background .2s, border-color .2s; }
+  .row:hover { background:rgba(255,255,255,.07); }
+  .row.no { opacity:.45; cursor:default; }
+  .row.no:hover { background:rgba(255,255,255,.04); }
+  .b-ico { width:42px; height:42px; flex-shrink:0; border-radius:12px; display:flex; align-items:center;
+    justify-content:center; font-size:22px;
+    background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.14), rgba(255,255,255,.04));
+    border:1px solid rgba(255,255,255,.1); color:#ffd76a; }
+  .b-name { font-weight:600; font-size:14px; }
+  .b-sub { font-size:11px; color:#8a80ad; margin-top:2px; }
+  .b-cost { margin-left:auto; text-align:right; flex-shrink:0; }
+  .b-price { color:#ffd76a; font-weight:700; font-size:14px; }
+  .b-count { color:#8a80ad; font-size:11px; margin-top:2px; }
+  .prod-tag { font-size:10px; color:#7fd4ff; }
+
+  .u-row { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px;
+    background:rgba(167,139,250,.08); border:1px solid rgba(167,139,250,.25); margin-bottom:8px;
+    cursor:pointer; transition:.2s; }
+  .u-row:hover { background:rgba(167,139,250,.16); }
+  .u-row.no { opacity:.45; cursor:default; }
+  .u-ico { width:38px; height:38px; border-radius:10px; background:rgba(255,215,106,.15);
+    border:1px solid rgba(255,215,106,.4); display:flex; align-items:center; justify-content:center;
+    font-size:19px; color:#ffd76a; flex-shrink:0; }
+  .u-name { font-weight:600; font-size:13px; }
+  .u-desc { font-size:11px; color:#a89fc9; margin-top:2px; }
+  .u-cost { margin-left:auto; color:#ffd76a; font-weight:700; font-size:13px; flex-shrink:0; }
+
+  /* Достижения */
+  #achGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .ach { padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.03);
+    border:1px solid rgba(255,255,255,.07); text-align:left; }
+  .ach.on { background:rgba(255,215,106,.1); border-color:rgba(255,215,106,.4); }
+  .ach .a-name { font-size:12px; font-weight:700; color:#8a80ad; }
+  .ach.on .a-name { color:#ffd76a; }
+  .ach .a-desc { font-size:10px; color:#6e6693; margin-top:3px; }
+  .ach.on .a-desc { color:#a89fc9; }
+
+  /* Статистика */
+  .stat { display:flex; justify-content:space-between; padding:9px 4px; font-size:13px;
+    border-bottom:1px solid rgba(255,255,255,.05); }
+  .stat span:first-child { color:#8a80ad; }
+  .stat span:last-child { font-weight:700; }
+
+  /* Престиж */
+  #prestigeBox { margin-top:16px; padding:16px; border-radius:14px;
+    background:linear-gradient(135deg, rgba(167,139,250,.12), rgba(255,215,106,.08));
+    border:1px solid rgba(167,139,250,.35); }
+  #prestigeBox h3 { font-size:15px; color:#cfc0ff; margin-bottom:6px; }
+  #prestigeBox p { font-size:12px; color:#a89fc9; margin-bottom:12px; line-height:1.5; }
+  #prestigeBtn { background:linear-gradient(90deg,#a78bfa,#ff9d6a); color:#1a0f2e; font-weight:800;
+    border:none; padding:11px 20px; border-radius:12px; cursor:pointer; font-size:13px;
+    box-shadow:0 4px 20px rgba(167,139,250,.35); transition:.2s; }
+  #prestigeBtn:disabled { opacity:.35; cursor:default; box-shadow:none; }
+  #prestigeBtn:not(:disabled):hover { transform:translateY(-2px); }
+
+  /* Золотая звезда */
+  .golden { position:fixed; z-index:60; width:56px; height:56px; cursor:pointer;
+    color:#ffe082; font-size:42px; line-height:56px; text-align:center;
+    filter:drop-shadow(0 0 18px rgba(255,220,120,.9)) drop-shadow(0 0 40px rgba(255,190,60,.5));
+    animation:goldenFloat 2.4s ease-in-out infinite; }
+  @keyframes goldenFloat { 0%,100%{transform:rotate(-12deg) scale(1);} 50%{transform:rotate(12deg) scale(1.15);} }
+
+  /* Лихорадка */
+  #frenzyBar { position:fixed; top:0; left:0; right:0; z-index:70; padding:10px; text-align:center;
+    background:linear-gradient(90deg,#ffce4a,#ff9d6a,#ffce4a); background-size:200% 100%;
+    animation:frenzySlide 2s linear infinite; color:#3a2200; font-weight:800; font-size:14px;
+    box-shadow:0 4px 30px rgba(255,190,80,.5); }
+  @keyframes frenzySlide { from{background-position:0 0;} to{background-position:200% 0;} }
+
+  /* Тосты */
+  #toasts { position:fixed; bottom:16px; right:16px; z-index:80; display:flex;
+    flex-direction:column; gap:8px; max-width:300px; }
+  .toast { background:rgba(20,12,40,.92); border:1px solid rgba(255,215,106,.5); color:#ffe9b0;
+    padding:12px 16px; border-radius:12px; font-size:12px; box-shadow:0 8px 30px rgba(0,0,0,.5);
+    animation:toastIn .4s ease, toastOut .4s ease 3.6s forwards; }
+  .toast b { display:block; font-size:13px; color:#ffd76a; }
+  @keyframes toastIn { from{transform:translateX(120%); opacity:0;} to{transform:none; opacity:1;} }
+  @keyframes toastOut { to{transform:translateX(120%); opacity:0;} }
+
+  /* Модалки */
+  .modal-bg { position:fixed; inset:0; z-index:90; background:rgba(5,2,15,.75);
+    backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .modal { background:linear-gradient(160deg,#221642,#150c2e); border:1px solid rgba(167,139,250,.4);
+    border-radius:20px; padding:30px; max-width:420px; width:100%; text-align:center;
+    box-shadow:0 20px 80px rgba(0,0,0,.6); }
+  .modal h2 { color:#ffd76a; font-size:22px; margin-bottom:10px; }
+  .modal p { color:#b8aed6; font-size:14px; line-height:1.6; margin-bottom:18px; }
+  .modal .big { color:#ffd76a; font-size:28px; font-weight:800; display:block; margin:8px 0; }
+  .m-btn { background:linear-gradient(90deg,#ffd76a,#ff9d6a); color:#2a1600; font-weight:800;
+    border:none; padding:12px 26px; border-radius:12px; cursor:pointer; font-size:14px; margin:4px; }
+  .m-btn.ghost { background:none; border:1px solid rgba(255,255,255,.2); color:#b8aed6; font-weight:400; }
+
+  .tab-page { display:none; } .tab-page.on { display:block; }
+  #resLink { margin-top:10px; }
+  .link-btn { background:none; border:none; color:#6e6693; font-size:11px; cursor:pointer;
+    text-decoration:underline; padding:6px; }
+  .link-btn:hover { color:#a78bfa; }
+</style>
+</head>
+<body>
+<div id="nebula"></div>
+<div id="starfield"></div>
+
+<div id="app">
+  <header>
+    <div class="logo">ЗВЁЗДНАЯ КУЗНИЦА<span>кликер · с живой музыкой</span></div>
+    <button id="soundBtn">Звук: вкл</button>
+  </header>
+
+  <main>
+    <!-- ЛЕВАЯ ПАНЕЛЬ -->
+    <section class="panel">
+      <div id="bank">0</div>
+      <div id="bankSub">звёздной пыли · <b id="cpsView">0</b>/с · клик <b id="cpView">1</b></div>
+      <div id="orbWrap">
+        <div id="orb" title="Кликай!"><span id="orbSymbol">✦</span></div>
+      </div>
+      <div id="combo"></div>
+
+      <div id="prestigeBox">
+        <h3>Реинкарнация <span id="pLevel" style="color:#ffd76a"></span></h3>
+        <p>Перерождение обнуляет пыль и генераторы, но даёт <b>+5% ко всему доходу навсегда</b>
+        за каждый уровень. Уровень = корень кубический из заработанного с прошлого перерождения ÷ 1 млн.</p>
+        <button id="prestigeBtn">Переродиться</button>
+      </div>
+    </section>
+
+    <!-- ПРАВАЯ ПАНЕЛЬ -->
+    <section class="panel">
+      <div id="tabs">
+        <div class="tab on" data-tab="gen">Генераторы</div>
+        <div class="tab" data-tab="up">Улучшения <span id="upBadge" style="color:#ffd76a"></span></div>
+        <div class="tab" data-tab="ach">Достижения</div>
+        <div class="tab" data-tab="stat">Статистика</div>
+      </div>
+
+      <div id="buyModes">
+        <span>покупать</span>
+        <button class="bm on" data-n="1">×1</button>
+        <button class="bm" data-n="10">×10</button>
+        <button class="bm" data-n="100">×100</button>
+        <button class="bm" data-n="max">Max</button>
+      </div>
+
+      <div id="page-gen" class="tab-page on"></div>
+      <div id="page-up" class="tab-page"></div>
+      <div id="page-ach" class="tab-page"><div id="achGrid"></div></div>
+      <div id="page-stat" class="tab-page"></div>
+      <div id="resLink"><button class="link-btn" id="resetBtn">стереть прогресс</button></div>
+    </section>
+  </main>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ════════════════════════════════════════════
+   ЧАСТЬ 1 — ГЕНЕРАТИВНАЯ МУЗЫКА («Мелодия тишины»)
+   ════════════════════════════════════════════ */
+
+const PENTA = [0, 3, 5, 7, 10];           // минорная пентатоника
+const BASE = 220;                          // A3
+const rnd = (a,b)=>a+Math.random()*(b-a);
+const chance = p=>Math.random() < p;
+
+function noteFreq(deg, oct){
+  const p = PENTA[((deg % 5) + 5) % 5] + 12*Math.floor(deg/5) + 12*(oct||0);
+  return BASE * Math.pow(2, p/12);
+}
+
+let AC = null, master = null, musicBus = null, convIn = null;
+let musicRunning = false, musicTimers = [], droneNodes = null;
+let melodyDeg = 0;
+
+function initAudio(){
+  if (AC) return;
+  AC = new (window.AudioContext||window.webkitAudioContext)();
+
+  master = AC.createGain(); master.gain.value = 1; master.connect(AC.destination);
+
+  // шина музыки (отдельная громкость)
+  musicBus = AC.createGain(); musicBus.gain.value = 0; musicBus.connect(master);
+
+  // реверберация: сгенерированный импульс (затухающий шум, 5 с)
+  const conv = AC.createConvolver();
+  const len = AC.sampleRate * 5;
+  const buf = AC.createBuffer(2, len, AC.sampleRate);
+  for (let ch=0; ch<2; ch++){
+    const d = buf.getChannelData(ch);
+    for (let i=0; i<len; i++)
+      d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 2.8);
+  }
+  conv.buffer = buf;
+  const wet = AC.createGain(); wet.gain.value = .55;
+  conv.connect(wet); wet.connect(musicBus);
+  convIn = conv;
+}
+
+/* выход узла: сухой + реверберация (в шину музыки) */
+function mout(node, dry, w){
+  if (dry > 0){ const g = AC.createGain(); g.gain.value = dry; node.connect(g); g.connect(musicBus); }
+  if (w  > 0){ const g = AC.createGain(); g.gain.value = w;   node.connect(g); g.connect(convIn); }
+}
+
+/* мягкий пэд: расстроенные осцилляторы + медленная огибающая */
+function pad(freq, dur, vol){
+  const t = AC.currentTime;
+  const g = AC.createGain(); g.gain.value = 0;
+  const f = AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value = rnd(700,1200); f.Q.value=.3;
+  g.connect(f); mout(f, .5, .8);
+  [1, 1.002, 1.498, 2.001].forEach((m,k)=>{
+    const o = AC.createOscillator();
+    o.type = k===2 ? 'sine' : 'triangle';
+    o.frequency.value = freq*m;
+    const og = AC.createGain(); og.gain.value = k===3 ? .12 : .3;
+    o.connect(og); og.connect(g);
+    o.start(t); o.stop(t+dur+1.5);
+  });
+  const a = dur*.35, r = dur*.65;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t+a);
+  g.gain.linearRampToValueAtTime(0, t+a+r);
+}
+
+/* колокольчик: синусы с негармоничными обертонами */
+function bell(freq, vol){
+  const t = AC.currentTime, dur = rnd(4,7);
+  const g = AC.createGain(); mout(g, .35, .9);
+  [[1,1],[2.76,.35],[5.4,.14]].forEach(([m,a])=>{
+    const o = AC.createOscillator(); o.type='sine'; o.frequency.value = freq*m;
+    const og = AC.createGain(); og.gain.setValueAtTime(a, t);
+    og.gain.exponentialRampToValueAtTime(.0001, t+dur);
+    o.connect(og); og.connect(g); o.start(t); o.stop(t+dur);
+  });
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(.0001, t+dur);
+}
+
+/* мелодическая нота: тёплый "флейтовый" звук с вибрато */
+function lead(freq, dur, vol){
+  const t = AC.currentTime;
+  const o = AC.createOscillator(); o.type='sine'; o.frequency.value = freq;
+  const o2 = AC.createOscillator(); o2.type='sine'; o2.frequency.value = freq*2.003;
+  const g = AC.createGain(), g2 = AC.createGain(); g2.gain.value = .15;
+  const vib = AC.createOscillator(); vib.frequency.value = rnd(4,5.5);
+  const vg = AC.createGain(); vg.gain.value = freq*.004;
+  vib.connect(vg); vg.connect(o.frequency); vib.start(t); vib.stop(t+dur+1);
+  const f = AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 2000;
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(f); mout(f, .55, .7);
+  o.start(t); o.stop(t+dur+.5); o2.start(t); o2.stop(t+dur+.5);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t+dur*.25);
+  g.gain.linearRampToValueAtTime(vol*.6, t+dur*.7);
+  g.gain.linearRampToValueAtTime(0, t+dur);
+}
+
+/* дрон: непрерывный дышащий бас */
+function startDrone(){
+  const g = AC.createGain(); g.gain.value = .10;
+  const f = AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 320;
+  g.connect(f); mout(f, .6, .4);
+  const os = [BASE/2, BASE/2*1.005, BASE/4].map((fr,k)=>{
+    const o = AC.createOscillator(); o.type = k===2?'sine':'sawtooth';
+    const og = AC.createGain(); og.gain.value = k===2?.5:.3;
+    o.frequency.value = fr; o.connect(og); og.connect(g); o.start();
+    return o;
+  });
+  const lfo = AC.createOscillator(); lfo.frequency.value = .05;
+  const lg = AC.createGain(); lg.gain.value = .05;
+  lfo.connect(lg); lg.connect(g.gain); lfo.start();
+  const lfo2 = AC.createOscillator(); lfo2.frequency.value = .03;
+  const lg2 = AC.createGain(); lg2.gain.value = 120;
+  lfo2.connect(lg2); lg2.connect(f.frequency); lfo2.start();
+  droneNodes = {os, lfo, lfo2, g};
+}
+function stopDrone(){
+  if (!droneNodes) return;
+  const t = AC.currentTime, d = droneNodes; droneNodes = null;
+  d.g.gain.linearRampToValueAtTime(0, t+2);
+  setTimeout(()=>{ d.os.forEach(o=>o.stop()); d.lfo.stop(); d.lfo2.stop(); }, 2500);
+}
+
+/* слои генеративной ткани */
+function chordLoop(){
+  if (!musicRunning) return;
+  const roots = [0, -2, 3, 1, -4];
+  const root = roots[Math.floor(Math.random()*roots.length)];
+  pad(noteFreq(root, -1), rnd(18,24), .16);
+  pad(noteFreq(root+2, -1), rnd(18,24), .10);
+  pad(noteFreq(root+4,  0), rnd(18,24), .07);
+  setTimeout(chordLoop, rnd(14000, 22000));
+}
+function bellLoop(){
+  if (!musicRunning) return;
+  if (chance(.75)) bell(noteFreq(Math.floor(rnd(-4,7)), 1), rnd(.06,.14));
+  setTimeout(bellLoop, rnd(6000, 16000));
+}
+function leadLoop(){
+  if (!musicRunning) return;
+  melodyDeg += [1,-1,2,-2,0,3][Math.floor(Math.random()*6)];
+  melodyDeg = Math.max(-5, Math.min(10, melodyDeg));
+  if (chance(.78)){
+    const long = chance(.18);
+    lead(noteFreq(melodyDeg, chance(.2)?1:0), long?rnd(3,5):rnd(1.2,2.4), long?.14:.11);
+    if (chance(.25)) setTimeout(()=>lead(noteFreq(melodyDeg+2, 0), 1.2, .07), 400);
+  }
+  setTimeout(leadLoop, rnd(1400, 3200));
+}
+function shimmer(){
+  if (!musicRunning) return;
+  if (chance(.5)) bell(noteFreq(Math.floor(rnd(4,9)), 2), .05);
+  setTimeout(shimmer, rnd(9000, 20000));
+}
+
+function startMusic(){
+  if (musicRunning) return;
+  initAudio();
+  AC.resume();
+  musicRunning = true;
+  musicBus.gain.cancelScheduledValues(AC.currentTime);
+  musicBus.gain.setTargetAtTime(.9, AC.currentTime, 3);   // мягкое появление
+  startDrone();
+  pad(noteFreq(0,-1), 20, .15);
+  musicTimers.push(setTimeout(chordLoop, 9000));
+  musicTimers.push(setTimeout(bellLoop, 5000));
+  musicTimers.push(setTimeout(leadLoop, 3000));
+  musicTimers.push(setTimeout(shimmer, 7000));
+}
+function stopMusic(){
+  if (!musicRunning) return;
+  musicRunning = false;
+  musicBus.gain.setTargetAtTime(0, AC.currentTime, 1.5); // мягкое затухание
+  musicTimers.forEach(clearTimeout); musicTimers = [];
+  stopDrone();
+}
+
+/* короткие игровые звуки — напрямую в мастер (не в музыкальную шину) */
+function beep(freq, dur, vol, type){
+  if (!AC) return;
+  const o=AC.createOscillator(), g=AC.createGain(), t=AC.currentTime;
+  o.type=type||'sine'; o.frequency.value=freq;
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t+dur);
+}
+const sndClick = ()=>beep(480+Math.random()*160, .08, .05, 'triangle');
+const sndBuy   = ()=>{ beep(523,.12,.07); setTimeout(()=>beep(784,.15,.07),90); };
+const sndAch   = ()=>{ [523,659,784,1046].forEach((f,k)=>setTimeout(()=>beep(f,.25,.08),k*110)); };
+const sndGold  = ()=>{ [880,1174,1568].forEach((f,k)=>setTimeout(()=>beep(f,.3,.09),k*70)); };
+/* музыкальные акценты событий — в общую реверберацию */
+function sparkleCascade(){       // золотая звезда / лихорадка
+  [0,2,4,7,9,11].forEach((deg,k)=>
+    setTimeout(()=>bell(noteFreq(deg,2), .12), k*140));
+}
+function resolveChord(){         // перерождение
+  pad(noteFreq(0,-1), 10, .18);
+  pad(noteFreq(2,-1), 10, .13);
+  pad(noteFreq(4, 0), 10, .10);
+  [0,4,7].forEach((deg,k)=>setTimeout(()=>bell(noteFreq(deg,1), .14), k*220));
+}
+
+/* ════════════════════════════════════════════
+   ЧАСТЬ 2 — ИГРА «ЗВЁЗДНАЯ КУЗНИЦА»
+   ════════════════════════════════════════════ */
+
+const BUILDINGS = [
+  {id:'motes',   sym:'✧', name:'Звёздная пыльца',  base:15,     prod:0.1,   d:'Мелкие искры сами летят к тебе'},
+  {id:'comet',   sym:'☄', name:'Комета',           base:100,    prod:1,     d:'Крутится вокруг и намывает пыль'},
+  {id:'nebula',  sym:'◉', name:'Туманность',       base:1100,   prod:8,     d:'Родильный дом звёзд'},
+  {id:'pulsar',  sym:'✺', name:'Пульсар',          base:12e3,   prod:47,    d:'Маячит ритм в такт твоему сердцу'},
+  {id:'moon',    sym:'◍', name:'Луна',             base:13e4,   prod:260,   d:'Приливами выносит пыль на берег'},
+  {id:'belt',    sym:'⬣', name:'Пояс астероидов',   base:1.4e6,  prod:1400,  d:'Грузовики дальнего следования'},
+  {id:'hole',    sym:'◍', name:'Чёрная дыра',       base:2e7,    prod:7800,  d:'Всасывает материю — выдаёт богатство'},
+  {id:'galaxy',  sym:'✪', name:'Галактика',        base:3.3e8,  prod:44e3,  d:'Сотни миллиардов рабочих рук'},
+  {id:'cluster', sym:'❂', name:'Кластер',          base:5.1e9,  prod:26e4,  d:'Город из тысяч галактик'},
+  {id:'singul',  sym:'⊛', name:'Сингулярность',    base:7.5e10, prod:1.6e6, d:'Точка, где рушатся все законы'},
+];
+
+const UPGRADES = [
+  {id:'ck1', name:'Кованые перчатки',  cost:100,   desc:'Сила клика ×2', type:'click'},
+  {id:'ck2', name:'Звёздные ладони',   cost:2500,  desc:'Сила клика ×2', type:'click'},
+  {id:'ck3', name:'Резонанс души',     cost:6e4,   desc:'Сила клика ×2', type:'click'},
+  {id:'ck4', name:'Длань галактики',   cost:2e6,   desc:'Сила клика ×2', type:'click'},
+  {id:'lnk', name:'Звёздная связь',    cost:5e5,   desc:'Клик даёт +5% дохода в секунду', type:'link'},
+];
+BUILDINGS.forEach((b,i)=>UPGRADES.push({
+  id:'x2_'+b.id, name:'Секрет: '+b.name, cost:b.base*300, type:'b', bi:i,
+  desc:b.name+' ×2 по производству', req:10
+}));
+
+const ACHS = [
+  {id:'a1',  n:'Первая искра',      d:'Сделайте 1 клик',            c:()=>S.clicks>=1},
+  {id:'a2',  n:'Разогрев',          d:'100 кликов',                  c:()=>S.clicks>=100},
+  {id:'a3',  n:'Пальцы-молнии',     d:'1 000 кликов',               c:()=>S.clicks>=1000},
+  {id:'a4',  n:'Молот космоса',     d:'10 000 кликов',              c:()=>S.clicks>=10000},
+  {id:'a5',  n:'Горсть пыли',       d:'Заработайте 100',            c:()=>S.allTime>=100},
+  {id:'a6',  n:'Собиратель',        d:'Заработайте 10 000',         c:()=>S.allTime>=1e4},
+  {id:'a7',  n:'Миллионер',         d:'Заработайте 1 000 000',      c:()=>S.allTime>=1e6},
+  {id:'a8',  n:'Миллиардер',        d:'Заработайте 1 000 000 000',  c:()=>S.allTime>=1e9},
+  {id:'a9',  n:'Триллионер',        d:'Заработайте 10¹²',           c:()=>S.allTime>=1e12},
+  {id:'b1',  n:'Первый помощник',   d:'Купите генератор',           c:()=>totB()>=1},
+  {id:'b2',  n:'Маленькая фабрика', d:'25 генераторов суммарно',    c:()=>totB()>=25},
+  {id:'b3',  n:'Звёздная империя',  d:'100 генераторов суммарно',   c:()=>totB()>=100},
+  {id:'f1',  n:'Поток',             d:'100 пыли в секунду',         c:()=>perSec()>=100},
+  {id:'f2',  n:'Река',              d:'10 000/сек',                 c:()=>perSec()>=1e4},
+  {id:'f3',  n:'Шторм',             d:'1 000 000/сек',              c:()=>perSec()>=1e6},
+  {id:'g1',  n:'Золотая удача',     d:'Поймайте падающую звезду',   c:()=>S.golden>=1},
+  {id:'g2',  n:'Ловец звёзд',       d:'Поймайте 10 падающих звёзд', c:()=>S.golden>=10},
+  {id:'p1',  n:'Реинкарнация',      d:'Переродитесь впервые',        c:()=>S.prestigeTotal>=1},
+  {id:'p2',  n:'Колесо жизни',      d:'10 уровней реинкарнации',    c:()=>S.prestigeTotal>=10},
+  {id:'s1',  n:'За горизонтом',      d:'Купите Сингулярность',       c:()=>S.counts[9]>=1},
+];
+
+/* ── состояние ── */
+function freshState(){ return {
+  v:2, stars:0, allTime:0, sinceReset:0, clicks:0,
+  counts:BUILDINGS.map(()=>0), up:[], ach:{},
+  prestige:0, prestigeTotal:0, golden:0,
+  muted:false, buyMode:1,
+  playStart:Date.now(), lastSave:Date.now(),
+};}
+let S = freshState();
+let frenzyEnd = 0, combo = 0, lastClickAt = 0, lastTick = Date.now();
+let nextGolden = Date.now() + 40000 + Math.random()*50000;
+
+/* ── формат ── */
+const UNITS = ['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];
+function fmt(n){
+  if (!isFinite(n)) return '∞';
+  if (n < 0) return '-'+fmt(-n);
+  if (n < 1000) return n < 100 ? (Math.round(n*10)/10).toString().replace('.0','') : Math.floor(n).toString();
+  const t = Math.min(Math.floor(Math.log10(n)/3), UNITS.length-1);
+  const v = n/Math.pow(1000,t);
+  return (v>=100 ? v.toFixed(0) : v>=10 ? v.toFixed(1) : v.toFixed(2)) + UNITS[t];
+}
+
+/* ── расчёты ── */
+function has(id){ return S.up.includes(id); }
+function totB(){ return S.counts.reduce((a,b)=>a+b,0); }
+function frenzyOn(){ return Date.now() < frenzyEnd; }
+function perSec(){
+  let cps = 0;
+  for (let i=0;i<BUILDINGS.length;i++)
+    cps += BUILDINGS[i].prod * S.counts[i] * (has('x2_'+BUILDINGS[i].id) ? 2 : 1);
+  cps *= (1 + S.prestige*0.05);
+  if (frenzyOn()) cps *= 7;
+  return cps;
+}
+function clickPower(){
+  let p = Math.pow(2, ['ck1','ck2','ck3','ck4'].filter(has).length);
+  if (has('lnk')) p += perSec()*0.05;
+  return p;
+}
+function oneCost(i){ return BUILDINGS[i].base * Math.pow(1.15, S.counts[i]); }
+function bulkCost(i,n){ return oneCost(i) * (Math.pow(1.15,n)-1)/0.15; }
+function maxBuy(i){
+  let n=0, total=0, c=oneCost(i);
+  while (S.stars >= total+c && n<2000){ total+=c; n++; c*=1.15; }
+  return {n, total};
+}
+function prestigeGain(){ return Math.floor(Math.cbrt(S.sinceReset/1e6)); }
+
+/* ── звёздное небо ── */
+(function(){
+  const sf = document.getElementById('starfield');
+  for (let i=0;i<110;i++){
+    const d = document.createElement('div'); d.className='sf-dot';
+    const s = Math.random()*2.2+0.6;
+    d.style.cssText = `left:${Math.random()*100}%;top:${Math.random()*100}%;width:${s}px;height:${s}px;
+      animation-delay:${Math.random()*4}s;animation-duration:${2+Math.random()*4}s;`;
+    sf.appendChild(d);
+  }
+})();
+
+/* ── клик по сфере ── */
+const orb = document.getElementById('orb');
+orb.addEventListener('pointerdown', e=>{
+  initAudio(); AC.resume();
+  if (!S.muted && !musicRunning) startMusic();   // музыка рождается с первым кликом
+  const now = Date.now();
+  combo = (now - lastClickAt < 700) ? Math.min(combo+1, 50) : 1;
+  lastClickAt = now;
+  const comboMult = 1 + Math.min(combo,50)*0.01;
+  const gain = clickPower() * comboMult;
+  S.stars += gain; S.allTime += gain; S.sinceReset += gain; S.clicks++;
+  if (!S.muted) sndClick();
+  const fn = document.createElement('div');
+  fn.className='float-num'; fn.textContent = '+'+fmt(gain);
+  fn.style.left = e.clientX+'px'; fn.style.top = (e.clientY-10)+'px';
+  if (comboMult > 1.02) fn.textContent += ' ×'+comboMult.toFixed(2);
+  document.body.appendChild(fn);
+  fn.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-70px)',opacity:0}],
+    {duration:900, easing:'ease-out'}).onfinish = ()=>fn.remove();
+  for (let k=0;k<5;k++){
+    const p = document.createElement('div');
+    p.className='float-num'; p.textContent='·'; p.style.fontSize='10px';
+    p.style.left=e.clientX+'px'; p.style.top=e.clientY+'px';
+    document.body.appendChild(p);
+    const ang = Math.random()*Math.PI*2, r = 40+Math.random()*70;
+    p.animate([{transform:'translate(0,0)',opacity:1},
+      {transform:`translate(${Math.cos(ang)*r}px,${Math.sin(ang)*r}px)`,opacity:0}],
+      {duration:600, easing:'ease-out'}).onfinish = ()=>p.remove();
+  }
+});
+
+/* ── генераторы ── */
+const genPage = document.getElementById('page-gen');
+const rowRefs = [];
+BUILDINGS.forEach((b,i)=>{
+  const row = document.createElement('div'); row.className='row'; row.dataset.i=i;
+  row.innerHTML = `
+    <div class="b-ico">${b.sym}</div>
+    <div>
+      <div class="b-name">${b.name}</div>
+      <div class="b-sub">${b.d}</div>
+      <div class="b-sub"><span class="prod-tag">${fmt(b.prod)}/сек каждый</span> · окупаемость ${fmt(b.base/b.prod)}с</div>
+    </div>
+    <div class="b-cost">
+      <div class="b-price"></div>
+      <div class="b-count">0</div>
+    </div>`;
+  genPage.appendChild(row);
+  rowRefs.push({row, price:row.querySelector('.b-price'), count:row.querySelector('.b-count')});
+});
+genPage.addEventListener('click', e=>{
+  const row = e.target.closest('.row'); if (!row) return;
+  const i = +row.dataset.i;
+  let n, cost;
+  if (S.buyMode === 'max'){
+    const m = maxBuy(i); if (m.n < 1) return; n = m.n; cost = m.total;
+  } else {
+    n = S.buyMode; cost = bulkCost(i,n);
+    if (S.stars < cost) return;
+  }
+  if (S.stars < cost) return;
+  S.stars -= cost; S.counts[i] += n;
+  if (!S.muted) sndBuy();
+  renderGens(); renderUpgrades();
+});
+
+function renderGens(){
+  BUILDINGS.forEach((b,i)=>{
+    const r = rowRefs[i];
+    let n, cost;
+    if (S.buyMode === 'max'){ const m = maxBuy(i); n = Math.max(m.n,1); cost = m.n>0 ? m.total : oneCost(i); }
+    else { n = S.buyMode; cost = bulkCost(i,n); }
+    r.price.textContent = fmt(cost) + (n>1 ? ' (×'+n+')' : '');
+    r.count.textContent = 'куплено: ' + S.counts[i];
+    const afford = S.stars >= cost;
+    r.row.classList.toggle('no', !afford);
+  });
+}
+
+/* ── улучшения ── */
+const upPage = document.getElementById('page-up');
+function visibleUpgrades(){
+  return UPGRADES.filter(u=>{
+    if (has(u.id)) return false;
+    if (u.type === 'b') return S.counts[u.bi] >= (u.req||10);
+    return S.allTime >= u.cost/5;
+  });
+}
+function renderUpgrades(){
+  const list = visibleUpgrades();
+  upPage.innerHTML = list.length ? '' :
+    '<p style="color:#6e6693;font-size:12px;padding:8px 2px">Пока всё изучено. Больше генераторов — больше секретов.</p>';
+  list.forEach(u=>{
+    const d = document.createElement('div');
+    d.className='u-row'+(S.stars<u.cost?' no':''); d.dataset.id=u.id;
+    d.innerHTML = `<div class="u-ico">✦</div>
+      <div><div class="u-name">${u.name}</div><div class="u-desc">${u.desc}</div></div>
+      <div class="u-cost">${fmt(u.cost)}</div>`;
+    upPage.appendChild(d);
+  });
+  const badge = document.getElementById('upBadge');
+  const affordable = list.filter(u=>S.stars>=u.cost).length;
+  badge.textContent = affordable ? '('+affordable+')' : '';
+}
+upPage.addEventListener('click', e=>{
+  const el = e.target.closest('.u-row'); if (!el || el.classList.contains('no')) return;
+  const u = UPGRADES.find(x=>x.id===el.dataset.id);
+  if (!u || S.stars < u.cost) return;
+  S.stars -= u.cost; S.up.push(u.id);
+  if (!S.muted) sndBuy();
+  renderUpgrades(); renderGens();
+});
+
+/* ── достижения ── */
+const achGrid = document.getElementById('achGrid');
+ACHS.forEach(a=>{
+  const d = document.createElement('div'); d.className='ach'+(S.ach[a.id]?' on':''); d.id='ach_'+a.id;
+  d.innerHTML = `<div class="a-name">${a.n}</div><div class="a-desc">${a.d}</div>`;
+  achGrid.appendChild(d);
+});
+function checkAchs(){
+  ACHS.forEach(a=>{
+    if (!S.ach[a.id] && a.c()){
+      S.ach[a.id]=1;
+      const el = document.getElementById('ach_'+a.id);
+      if (el) el.classList.add('on');
+      toast('Достижение получено', a.n);
+      if (!S.muted) sndAch();
+    }
+  });
+}
+
+/* ── тосты ── */
+function toast(title, text){
+  const t = document.createElement('div'); t.className='toast';
+  t.innerHTML = `<b>${title}</b>${text}`;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(()=>t.remove(), 4200);
+}
+
+/* ── золотая звезда ── */
+function spawnGolden(){
+  const g = document.createElement('div'); g.className='golden'; g.textContent='★';
+  g.style.left = (10 + Math.random()*70) + 'vw';
+  g.style.top  = (15 + Math.random()*60) + 'vh';
+  document.body.appendChild(g);
+  const kill = setTimeout(()=>g.remove(), 11000);
+  g.addEventListener('pointerdown', ()=>{
+    clearTimeout(kill); g.remove(); S.golden++;
+    if (!S.muted){ sndGold(); sparkleCascade(); }
+    if (Math.random() < 0.55){
+      frenzyEnd = Date.now() + 25000;
+      toast('ЗВЁЗДНАЯ ЛИХОРАДКА', 'Весь доход ×7 на 25 секунд!');
+    } else {
+      const bonus = Math.max(50, perSec()*90);
+      S.stars += bonus; S.allTime += bonus; S.sinceReset += bonus;
+      toast('Золотой дождь', 'Мгновенно +'+fmt(bonus)+' пыли!');
+    }
+  }, {once:true});
+}
+
+/* ── лихорадка-бар ── */
+let frenzyEl = null;
+function updateFrenzy(){
+  const left = frenzyEnd - Date.now();
+  if (left > 0){
+    if (!frenzyEl){
+      frenzyEl = document.createElement('div'); frenzyEl.id='frenzyBar';
+      frenzyEl.innerHTML = '★ ЗВЁЗДНАЯ ЛИХОРАДКА — доход ×7 — <span id="fzT"></span> ★';
+      document.body.appendChild(frenzyEl);
+    }
+    const t = document.getElementById('fzT'); if (t) t.textContent = Math.ceil(left/1000)+'с';
+  } else if (frenzyEl){ frenzyEl.remove(); frenzyEl = null; }
+}
+
+/* ── престиж ── */
+const pBtn = document.getElementById('prestigeBtn');
+pBtn.addEventListener('click', ()=>{
+  const gain = prestigeGain(); if (gain < 1) return;
+  modal('Реинкарнация',
+    `Вы получите <span class="big">+${gain}</span> уровней навсегда (+${gain*5}% ко всему доходу).<br>
+     Пыль, генераторы и улучшения обнулятся. Достижения — останутся.`,
+    [{t:'Переродиться', fn:()=>{
+      S.prestige += gain; S.prestigeTotal += gain;
+      S.stars=0; S.sinceReset=0; S.counts=BUILDINGS.map(()=>0); S.up=[];
+      frenzyEnd=0; renderGens(); renderUpgrades();
+      if (!S.muted) resolveChord();
+      toast('Реинкарнация', 'Уровень '+S.prestige+' — доход +'+(S.prestige*5)+'% навсегда');
+    }}, {t:'Ещё подумаю', ghost:true}]);
+});
+
+/* ── статистика ── */
+function renderStats(){
+  const p = document.getElementById('page-stat');
+  const played = Math.floor((Date.now()-S.playStart)/1000);
+  const h = Math.floor(played/3600), m = Math.floor(played%3600/60);
+  p.innerHTML = [
+    ['Пыли сейчас', fmt(S.stars)],
+    ['Всего заработано (за всё время)', fmt(S.allTime)],
+    ['Заработано с перерождения', fmt(S.sinceReset)],
+    ['Доход в секунду', fmt(perSec())],
+    ['Сила клика', fmt(clickPower())],
+    ['Всего кликов', fmt(S.clicks)],
+    ['Генераторов куплено', fmt(totB())],
+    ['Поймано золотых звёзд', S.golden],
+    ['Уровень реинкарнации', S.prestige + ' (+' + (S.prestige*5) + '%)'],
+    ['Достижений открыто', Object.keys(S.ach).filter(k=>S.ach[k]).length + ' / ' + ACHS.length],
+    ['Время в игре', (h?h+' ч ':'') + m + ' мин'],
+  ].map(r=>`<div class="stat"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+}
+
+/* ── модалки ── */
+function modal(title, html, buttons){
+  const bg = document.createElement('div'); bg.className='modal-bg';
+  const btns = buttons.map((b,i)=>`<button class="m-btn ${b.ghost?'ghost':''}" data-i="${i}">${b.t}</button>`).join('');
+  bg.innerHTML = `<div class="modal"><h2>${title}</h2><p>${html}</p>${btns}</div>`;
+  bg.addEventListener('click', e=>{
+    const b = e.target.closest('.m-btn'); if (!b) return;
+    const btn = buttons[+b.dataset.i];
+    if (btn.fn) btn.fn();
+    bg.remove();
+  });
+  document.body.appendChild(bg);
+}
+
+/* ── табы и режимы ── */
+document.getElementById('tabs').addEventListener('click', e=>{
+  const t = e.target.closest('.tab'); if (!t) return;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  t.classList.add('on');
+  document.querySelectorAll('.tab-page').forEach(x=>x.classList.remove('on'));
+  document.getElementById('page-'+t.dataset.tab).classList.add('on');
+  if (t.dataset.tab==='stat') renderStats();
+});
+document.getElementById('buyModes').addEventListener('click', e=>{
+  const b = e.target.closest('.bm'); if (!b) return;
+  document.querySelectorAll('.bm').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');
+  S.buyMode = b.dataset.n === 'max' ? 'max' : +b.dataset.n;
+  renderGens();
+});
+
+/* ── сброс ── */
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  modal('Стереть прогресс?', 'Всё исчезнет безвозвратно — и достижения тоже.',
+    [{t:'Стереть', fn:()=>{ localStorage.removeItem('starForgeSave'); location.reload(); }},
+     {t:'Отмена', ghost:true}]);
+});
+
+/* ── кнопка звука: управляет и музыкой, и эффектами ── */
+const sBtn = document.getElementById('soundBtn');
+function syncSound(){ sBtn.textContent = S.muted ? 'Звук: выкл' : 'Звук: вкл'; }
+sBtn.addEventListener('click', ()=>{
+  S.muted = !S.muted;
+  initAudio();
+  if (S.muted){ stopMusic(); }
+  else if (S.clicks > 0) startMusic();  // если игра уже началась — вернуть музыку
+  syncSound();
+});
+
+/* ── сохранение ── */
+function save(){ S.lastSave = Date.now(); localStorage.setItem('starForgeSave', JSON.stringify(S)); }
+window.addEventListener('beforeunload', save);
+function load(){
+  try{
+    const raw = localStorage.getItem('starForgeSave'); if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d && (d.v===1 || d.v===2)){
+      S = Object.assign(freshState(), d);
+      S.v = 2;
+      S.counts = BUILDINGS.map((b,i)=> (d.counts && d.counts[i]) || 0);
+      const dt = Math.min((Date.now() - (d.lastSave||Date.now()))/1000, 14400);
+      if (dt > 60){
+        const off = perSec() * dt * 0.5;
+        if (off > 0){
+          S.stars += off; S.allTime += off; S.sinceReset += off;
+          modal('С возвращением', `Пока вас не было (${Math.floor(dt/60)} мин), кузница продолжала работать:
+            <span class="big">+${fmt(off)}</span> звёздной пыли (50% мощности офлайн).`,
+            [{t:'Забрать', fn:()=>{}}]);
+        }
+      }
+    }
+  }catch(e){}
+}
+
+/* ── главный цикл ── */
+const bankEl = document.getElementById('bank'), cpsEl = document.getElementById('cpsView'),
+      cpEl = document.getElementById('cpView'), comboEl = document.getElementById('combo'),
+      pLevelEl = document.getElementById('pLevel');
+
+setInterval(()=>{
+  const now = Date.now();
+  const dt = Math.min((now - lastTick)/1000, 60); lastTick = now;
+  const gain = perSec()*dt;
+  S.stars += gain; S.allTime += gain; S.sinceReset += gain;
+
+  bankEl.textContent = fmt(S.stars);
+  cpsEl.textContent = fmt(perSec());
+  cpEl.textContent = fmt(clickPower());
+  pLevelEl.textContent = S.prestige ? ('· ур. '+S.prestige) : '';
+  pBtn.disabled = prestigeGain() < 1;
+  pBtn.textContent = prestigeGain() >= 1
+    ? 'Переродиться (+'+prestigeGain()+' ур.)' : 'Нужно ' + fmt(1e6) + ' с момента старта';
+
+  if (now - lastClickAt > 2000) combo = 0;
+  comboEl.textContent = combo > 2 ? ('серия ×'+(1+Math.min(combo,50)*0.01).toFixed(2)+' — кликай быстрее!') : '';
+
+  renderGens(); renderUpgrades(); updateFrenzy(); checkAchs();
+  if (document.getElementById('page-stat').classList.contains('on')) renderStats();
+
+  if (now > nextGolden){ spawnGolden(); nextGolden = now + 50000 + Math.random()*70000; }
+}, 200);
+
+setInterval(save, 15000);
+
+/* экономия батареи: глушим музыку в фоновой вкладке */
+document.addEventListener('visibilitychange', ()=>{
+  if (!AC) return;
+  if (document.hidden) AC.suspend(); else if (!S.muted) AC.resume();
+});
+
+/* ── старт ── */
+load(); syncSound(); renderGens(); renderUpgrades();
+if (S.allTime === 0) toast('Добро пожаловать', 'Кликни по звезде — вместе с пылью родится музыка.');
+})();
+</script>
+</body>
+</html>
